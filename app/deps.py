@@ -21,7 +21,7 @@ def current_user(
 
 
 def owned_track(db: Database, user: User, track_id: str) -> Track:
-    track = Track.from_doc(db.tracks.find_one({"_id": track_id, "user_id": user.id}))
+    track = Track.from_doc(db.tracks.find_one({"_id": track_id, "user_id": user.id, "deleted_at": None}))
     if not track:
         raise HTTPException(404, "Track not found")
     return track

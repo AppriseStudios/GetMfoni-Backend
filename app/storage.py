@@ -44,6 +44,10 @@ def save_upload(upload: UploadFile, folder: str, allowed: set[str], max_mb: int)
     return rel
 
 
+def size(rel_path: str) -> int:
+    return (media_root() / rel_path).stat().st_size
+
+
 def public_url(rel_path: str) -> str:
     return f"{get_settings().public_base_url.rstrip('/')}/media/{rel_path}"
 

@@ -50,6 +50,20 @@ def create_checkout(order: Order, description: str, customer_email: str) -> Chec
     raise HTTPException(500, f"Unknown PAYMENT_PROVIDER '{s.payment_provider}'")
 
 
+def resume_checkout(order: Order, description: str, customer_email: str) -> Checkout:
+    """Reuse the order's open Stripe page if there is one, so two pages can't both be paid."""
+    s = get_settings()
+    if s.payment_provider == "stripe" and order.payment_ref and order.payment_ref.startswith("cs_"):
+        import stripe
+
+        session = stripe.checkout.Session.retrieve(order.payment_ref, api_key=s.stripe_secret_key)
+        if session.status == "open":
+            return Checkout(payment_ref=session.id, checkout_url=session.url)
+        if session.status == "complete":
+            raise HTTPException(409, "This payment is already being confirmed")
+    return create_checkout(order, description, customer_email)
+
+
 def parse_stripe_webhook(payload: bytes, signature: str | None) -> str | None:
     """Verify a Stripe webhook and return the paid order id, or None if the event is not a payment."""
     import stripe

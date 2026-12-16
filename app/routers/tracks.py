@@ -6,9 +6,9 @@ from app import storage
 from app.config import get_settings
 from app.db import get_db, save
 from app.deps import current_user, owned_track
-from app.models import Track, TrackStatus, User
+from app.models import Track, TrackStatus, User, now
 from app.rotor import RotorClient, RotorError, get_rotor
-from app.schemas import PreviewIn, StyleOut, TrackOut, VideoSet
+from app.schemas import PreviewIn, StyleOut, TrackOut, TrackUpdateIn, VideoSet
 from app.services import (
     refresh_track,
     require_ready,
@@ -26,6 +26,8 @@ def track_out(t: Track) -> TrackOut:
         name=t.name,
         artist_name=t.artist_name,
         audio_url=storage.public_url(t.audio_path),
+        audio_size=t.audio_size,
+        artwork_size=t.artwork_size,
         artwork_url=storage.public_url(t.artwork_path) if t.artwork_path else None,
         status=t.status,
         error=t.error,
@@ -54,7 +56,13 @@ def upload_track(
         raise
 
     track = Track(
-        user_id=user.id, name=name, artist_name=artist_name, audio_path=audio_path, artwork_path=artwork_path
+        user_id=user.id,
+        name=name,
+        artist_name=artist_name,
+        audio_path=audio_path,
+        artwork_path=artwork_path,
+        audio_size=storage.size(audio_path),
+        artwork_size=storage.size(artwork_path),
     )
     db.tracks.insert_one(track.to_doc())
     send_track_to_rotor(db, rotor, user, track)
@@ -63,7 +71,7 @@ def upload_track(
 
 @router.get("/tracks", response_model=list[TrackOut])
 def list_tracks(user: User = Depends(current_user), db: Database = Depends(get_db)):
-    docs = db.tracks.find({"user_id": user.id}).sort("created_at", DESCENDING)
+    docs = db.tracks.find({"user_id": user.id, "deleted_at": None}).sort("created_at", DESCENDING)
     return [track_out(Track.from_doc(d)) for d in docs]
 
 
@@ -75,6 +83,30 @@ def get_track(
     rotor: RotorClient = Depends(get_rotor),
 ):
     return track_out(refresh_track(db, rotor, owned_track(db, user, track_id)))
+
+
+@router.patch("/tracks/{track_id}", response_model=TrackOut)
+def update_track(
+    track_id: str,
+    body: TrackUpdateIn,
+    user: User = Depends(current_user),
+    db: Database = Depends(get_db),
+):
+    track = owned_track(db, user, track_id)
+    fields = body.model_dump(exclude_none=True)
+    if fields:
+        save(db, "tracks", track, **fields)
+    return track_out(track)
+
+
+@router.delete("/tracks/{track_id}", status_code=204)
+def delete_track(track_id: str, user: User = Depends(current_user), db: Database = Depends(get_db)):
+    """Remove a track and its files. Videos already ordered from it are kept: Rotor has its own copy."""
+    track = owned_track(db, user, track_id)
+    artwork_path = track.artwork_path
+    save(db, "tracks", track, deleted_at=now(), artwork_path=None)
+    storage.delete(track.audio_path)
+    storage.delete(artwork_path)
 
 
 @router.post("/tracks/{track_id}/artwork", response_model=TrackOut)
@@ -91,7 +123,7 @@ def add_artwork(
         artwork, f"{user.id}/artwork", storage.ARTWORK_EXTENSIONS, get_settings().max_artwork_mb
     )
     old_path = track.artwork_path
-    save(db, "tracks", track, artwork_path=new_path)
+    save(db, "tracks", track, artwork_path=new_path, artwork_size=storage.size(new_path))
     send_artwork_to_rotor(db, rotor, user, track)
     if old_path and old_path != new_path:
         storage.delete(old_path)

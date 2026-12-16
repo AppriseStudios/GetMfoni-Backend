@@ -35,10 +35,17 @@ class TrackOut(BaseModel):
     name: str
     artist_name: str
     audio_url: str
+    audio_size: int | None
     artwork_url: str | None
+    artwork_size: int | None
     status: TrackStatus
     error: str | None
     created_at: datetime
+
+
+class TrackUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    artist_name: str | None = Field(default=None, max_length=300)
 
 
 class VariantOut(BaseModel):
@@ -84,9 +91,11 @@ class OrderIn(BaseModel):
 
 
 class OrderOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
     id: str
     track_id: str
+    track_name: str
+    artist_name: str
+    artwork_url: str | None
     style_id: int
     style_title: str
     variant_id: int
@@ -110,3 +119,5 @@ class OrderCreatedOut(BaseModel):
 class PriceOut(BaseModel):
     amount_cents: int
     currency: str
+    # True while PAYMENT_PROVIDER=dev: no money is taken, the UI calls /dev-pay instead.
+    test_mode: bool

@@ -28,11 +28,11 @@ def _rotor_detail(e: RotorError) -> str:
 
 def rotor_http_error(e: RotorError) -> HTTPException:
     if e.status_code in (400, 422):
-        return HTTPException(400, f"Rotor rejected the request: {_rotor_detail(e)}")
+        return HTTPException(400, f"The video service rejected the request: {_rotor_detail(e)}")
     if e.status_code == 402:
-        return HTTPException(402, "Video quota exceeded on the Rotor account")
+        return HTTPException(402, "Videos cannot be made right now because the video quota is used up")
     if e.status_code == 404:
-        return HTTPException(404, "Not found on Rotor yet")
+        return HTTPException(404, "Not available yet")
     return HTTPException(502, "The video service returned an error, please try again")
 
 
@@ -104,6 +104,23 @@ def find_variant(rotor: RotorClient, user: User, style_id: int, variant_id: int)
 
 def create_order(db: Database, rotor: RotorClient, user: User, track: Track, style_id: int, variant_id: int) -> Order:
     require_ready(db, rotor, track)
+
+    # Rotor keeps one video per track and variant, so ordering the same one again
+    # would charge the user twice for the same file. Give back the existing order.
+    existing = Order.from_doc(
+        db.orders.find_one(
+            {
+                "user_id": user.id,
+                "track_id": track.id,
+                "variant_id": variant_id,
+                "status": {"$nin": [OrderStatus.cancelled.value, OrderStatus.failed.value]},
+            }
+        )
+    )
+    if existing:
+        save(db, "orders", existing, hidden=False)
+        return existing
+
     style, variant = find_variant(rotor, user, style_id, variant_id)
 
     s = get_settings()
@@ -130,7 +147,7 @@ def mark_paid(db: Database, rotor: RotorClient, order: Order) -> Order:
     """
     result = db.orders.update_one(
         {"_id": order.id, "status": {"$in": [OrderStatus.pending_payment.value, OrderStatus.cancelled.value]}},
-        {"$set": {"status": OrderStatus.paid.value, "paid_at": now()}},
+        {"$set": {"status": OrderStatus.paid.value, "paid_at": now(), "hidden": False}},
     )
     if result.modified_count:
         start_render(db, rotor, order)
@@ -210,7 +227,7 @@ def fresh_video_url(rotor: RotorClient, order: Order) -> str | None:
 
 def poll_once(db: Database, rotor: RotorClient) -> None:
     """Advance everything that is waiting on Rotor. Called periodically in the background."""
-    for doc in list(db.tracks.find({"status": TrackStatus.processing.value})):
+    for doc in list(db.tracks.find({"status": TrackStatus.processing.value, "deleted_at": None})):
         refresh_track(db, rotor, Track.from_doc(doc))
     for doc in list(db.orders.find({"status": OrderStatus.paid.value})):
         start_render(db, rotor, Order.from_doc(doc))

@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     env: str = "development"
     public_base_url: str = "http://localhost:8000"
-    frontend_origins: str = "http://localhost:5173"
+    frontend_origins: str = "http://localhost:3000"
 
     # Read from MONGODB_URL, or DATABASE_URL if that is what .env uses.
     mongodb_url: str = Field(
@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     payment_provider: str = "dev"  # "dev" or "stripe"
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
-    checkout_success_url: str = "http://localhost:5173/orders/{order_id}?paid=1"
-    checkout_cancel_url: str = "http://localhost:5173/orders/{order_id}?cancelled=1"
+    checkout_success_url: str = "http://localhost:3000/dashboard/projects/{order_id}?paid=1"
+    checkout_cancel_url: str = "http://localhost:3000/dashboard/projects/{order_id}?cancelled=1"
 
     render_poll_seconds: int = 30
 

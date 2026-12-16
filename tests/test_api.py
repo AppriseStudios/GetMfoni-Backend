@@ -133,4 +133,73 @@ def test_rotor_400_message_is_passed_through(client, rotor):
     rotor.finish_import(track["id"])
     rotor.trailer_error = RotorError(400, '{"errors":[{"detail":"Something specific"}]}')
     r = client.post(f"/api/tracks/{track['id']}/trailers", headers=h)
-    assert r.status_code == 400 and r.json()["detail"] == "Rotor rejected the request: Something specific"
+    assert r.status_code == 400 and r.json()["detail"] == "The video service rejected the request: Something specific"
+
+
+def _order(client, h, track, variant=1):
+    r = client.post("/api/orders", headers=h, json={"track_id": track["id"], "style_id": 72, "variant_id": variant})
+    assert r.status_code == 201, r.text
+    return r.json()["order"]
+
+
+def test_rename_and_delete_track(client, rotor):
+    h = signup(client)
+    other = signup(client, "b@example.com")
+    track = upload(client, h)
+    assert track["audio_size"] == 7 and track["artwork_size"] == 3
+    rotor.finish_import(track["id"])
+    order = _order(client, h, track)
+    url = f"/api/tracks/{track['id']}"
+
+    assert client.patch(url, headers=other, json={"name": "x"}).status_code == 404
+    assert client.delete(url, headers=other).status_code == 404
+    assert client.patch(url, headers=h, json={"name": ""}).status_code == 422
+    assert client.patch(url, headers=h, json={"name": "New name"}).json()["name"] == "New name"
+    assert client.get("/api/orders", headers=h).json()[0]["track_name"] == "New name"
+
+    media = track["audio_url"].replace("http://localhost:8000", "")
+    assert client.get(media).status_code == 200
+    assert client.delete(url, headers=h).status_code == 204
+    assert client.get(media).status_code == 404
+    assert client.get(url, headers=h).status_code == 404
+    assert client.get("/api/tracks", headers=h).json() == []
+    # The order survives.
+    kept = client.get(f"/api/orders/{order['id']}", headers=h).json()
+    assert kept["track_name"] == "New name" and kept["artwork_url"] is None
+
+
+def test_same_video_is_never_sold_twice(client, rotor):
+    h = signup(client)
+    track = upload(client, h)
+    rotor.finish_import(track["id"])
+    first = _order(client, h, track)
+    assert _order(client, h, track)["id"] == first["id"]
+    assert _order(client, h, track, variant=2)["id"] != first["id"]
+    client.post(f"/api/orders/{first['id']}/dev-pay", headers=h)
+    again = _order(client, h, track)
+    assert again["id"] == first["id"] and again["status"] == "rendering"
+    assert rotor.create_video_calls == 1
+
+
+def test_resume_checkout_and_delete_order(client, rotor):
+    h = signup(client)
+    track = upload(client, h)
+    rotor.finish_import(track["id"])
+    order = _order(client, h, track)
+    url = f"/api/orders/{order['id']}"
+    assert client.get("/api/price").json()["test_mode"] is True
+    assert client.post(f"{url}/checkout", headers=h).json()["order"]["id"] == order["id"]
+
+    client.post(f"{url}/dev-pay", headers=h)
+    assert client.post(f"{url}/checkout", headers=h).status_code == 409
+    assert client.delete(url, headers=h).status_code == 409  # rendering
+    rotor.finish_render(track["id"], 1)
+    client.get(url, headers=h)
+    assert client.delete(url, headers=h).status_code == 204
+    assert client.get("/api/orders", headers=h).json() == []
+
+    # Deleting an unpaid order cancels it; a late payment brings it back.
+    second = _order(client, h, track, variant=2)
+    assert client.delete(f"/api/orders/{second['id']}", headers=h).status_code == 204
+    client.post(f"/api/orders/{second['id']}/dev-pay", headers=h)
+    assert [o["id"] for o in client.get("/api/orders", headers=h).json()] == [second["id"]]

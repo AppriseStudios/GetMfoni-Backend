@@ -158,7 +158,7 @@ Execute **GET /api/orders/{order\_id}/download**. The response holds a `url`; op
 | `413` on upload | File too large | Audio up to 300 MB, artwork up to 20 MB |
 | `409 The track is still being processed` | Track not `ready` yet | Wait for step 7 to show `ready` |
 | `400 Unknown style` or format not available | Wrong `style_id` or `variant_id` | Copy both again from **GET /api/styles** |
-| `402 Video quota exceeded` | No credits left on the Rotor account | Ask the client to top up the Rotor account |
+| `402 ... video quota is used up` | No credits left on the Rotor account | Ask the client to top up the Rotor account |
 | `502` from any endpoint | Rotor returned an error | Wait a minute and retry; the backend terminal shows the details |
 | Order stays `paid` with an `error` | Rotor could not start the render | The backend retries by itself every 30 seconds |
 | **dev-pay** is missing from the page | `PAYMENT_PROVIDER` is not `dev` | Set `PAYMENT_PROVIDER=dev` in `.env` and restart the backend |

@@ -33,7 +33,10 @@ All endpoints except register/login need `Authorization: Bearer <token>`.
 | Price | `GET /api/price` |
 | Place an order | `POST /api/orders` `{track_id, style_id, variant_id}` → `checkout_url` |
 | Track order / render progress | `GET /api/orders/{id}`, `GET /api/orders` |
+| Rename / delete a track | `PATCH /api/tracks/{id}`, `DELETE /api/tracks/{id}` |
+| Get the payment page again for an unpaid order | `POST /api/orders/{id}/checkout` |
 | Cancel an unpaid order | `POST /api/orders/{id}/cancel` |
+| Remove an order from the list | `DELETE /api/orders/{id}` |
 | Download (fresh signed link from Rotor) | `GET /api/orders/{id}/download` |
 
 Order statuses: `pending_payment → paid → rendering → completed` (or `cancelled`).

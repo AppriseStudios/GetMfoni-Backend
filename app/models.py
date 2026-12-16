@@ -53,9 +53,13 @@ class Track(Document):
     artist_name: str = ""
     audio_path: str
     artwork_path: str | None = None
+    audio_size: int | None = None  # bytes
+    artwork_size: int | None = None
     status: TrackStatus = TrackStatus.processing
     error: str | None = None
     created_at: datetime = Field(default_factory=now)
+    # Set when the user deletes the track. The document is kept because paid orders refer to it.
+    deleted_at: datetime | None = None
 
 
 class OrderStatus(str, enum.Enum):
@@ -89,3 +93,4 @@ class Order(Document):
     created_at: datetime = Field(default_factory=now)
     paid_at: datetime | None = None
     completed_at: datetime | None = None
+    hidden: bool = False  # the user removed it from their project list
