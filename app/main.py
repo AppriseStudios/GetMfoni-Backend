@@ -2,9 +2,10 @@ import asyncio
 import contextlib
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -12,7 +13,7 @@ from app.db import ensure_indexes, get_database
 from app.rotor import get_rotor
 from app.routers import auth, orders, tracks
 from app.services import poll_once
-from app.storage import media_root
+from app import storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
@@ -60,7 +61,18 @@ def create_app() -> FastAPI:
     app.include_router(tracks.router)
     app.include_router(orders.router)
     # Rotor downloads uploaded audio/artwork from here.
-    app.mount("/media", StaticFiles(directory=media_root()), name="media")
+    if storage.use_gridfs():
+
+        @app.get("/media/{rel_path:path}", include_in_schema=False)
+        def media(rel_path: str):
+            found = storage.open_gridfs(rel_path)
+            if not found:
+                raise HTTPException(404)
+            chunks, content_type, length = found
+            return StreamingResponse(chunks, media_type=content_type, headers={"Content-Length": str(length)})
+
+    else:
+        app.mount("/media", StaticFiles(directory=storage.media_root()), name="media")
 
     @app.get("/api/health", tags=["health"])
     def health():

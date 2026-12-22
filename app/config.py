@@ -17,6 +17,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MONGODB_URL", "DATABASE_URL"),
     )
     media_dir: str = "./media"
+    media_storage: str = "local"  # "local" or "gridfs" (see app/storage.py)
 
     jwt_secret: str = "change-me"
     jwt_expire_minutes: int = 60 * 24 * 7

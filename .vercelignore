@@ -1,0 +1,8 @@
+.env
+.venv/
+media/
+tests/
+.pytest_cache/
+__pycache__/
+*.db
+how-to-use-it.md

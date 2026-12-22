@@ -20,7 +20,10 @@ def get_database() -> Database:
     global _db
     if _db is None:
         client = MongoClient(get_settings().mongodb_url, tz_aware=True, serverSelectionTimeoutMS=10_000)
-        _db = client.get_default_database()
+        db = client.get_default_database()
+        # Also done at startup; repeated here for hosts that skip startup events (Vercel).
+        ensure_indexes(db)
+        _db = db
     return _db
 
 
